@@ -69,14 +69,6 @@ static constexpr const char* LOCALE_FILE = "/cache/recovery/last_locale";
 
 static RecoveryUI* ui = nullptr;
 
-static bool IsRoDebuggable() {
-  return true;
-}
-
-static bool IsDeviceUnlocked() {
-  return "orange" == android::base::GetProperty("ro.boot.verifiedbootstate", "");
-}
-
 std::string get_build_type() {
   return android::base::GetProperty("ro.build.type", "");
 }
@@ -520,8 +512,9 @@ int main(int argc, char** argv) {
   listener_thread.detach();
 
   // Set up adb_keys and enable root before starting ADB.
-  if (get_build_type() != "user" && !fastboot) {
+  if (!fastboot) {
     copy_userdata_files();
+    android::base::SetProperty("ro.adb.secure.recovery", "0");
     android::base::SetProperty("service.adb.root", "1");
   }
 
@@ -529,9 +522,8 @@ int main(int argc, char** argv) {
 
   Device::BuiltinAction next_recovery_action = Device::NO_ACTION;
   while (true) {
-    // We start adbd in recovery for the device with userdebug build or a unlocked bootloader.
-    std::string usb_config =
-        fastboot ? "fastboot" : IsRoDebuggable() || IsDeviceUnlocked() ? "adb" : "none";
+    // Always start adbd in recovery for EROFS ROM flashing even on user builds.
+    std::string usb_config = fastboot ? "fastboot" : "adb";
     std::string usb_state = android::base::GetProperty("sys.usb.state", "none");
     if (fastboot) {
       device->PreFastboot();
